@@ -14,3 +14,6 @@ generation, authentication, and deployment are deferred to advanced enhancements
 | Deliverable                                    |
 |------------------------------------------------|
 | Environment setup, frontend_backend connection |
+| Image upload and validation                    |
+| Editable region selection                      |
+| Material catalogue and region material mapping |
