@@ -1,21 +1,51 @@
 import { useEffect, useState } from "react";
-import UploadImage from "./components/UploadImage";
 import axios from "axios";
+import UploadImage from "./components/UploadImage";
+import RegionEditor from "./components/RegionEditor";
+
+const API = "http://127.0.0.1:8000";
 
 function App() {
-  // const [status, setStatus] = useState("checking...");
   const [project, setProject] = useState(null);
+  const [loadError, setLoadError] = useState("");
+
   
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("project");
+    if (!id) return;
+    axios
+      .get(`${API}/api/projects/${id}`)
+      .then((res) => setProject(res.data))
+      .catch(() => setLoadError("Project not found. Upload the photo again."));
+  }, []);
+
+  
+  function handleUploaded(data) {
+    setProject(data);
+    window.history.replaceState(null, "", `?project=${data.project_id}`);
+  }
+
   return (
     <div style={{ padding: 40, fontFamily: "sans-serif", maxWidth: 800 }}>
-      <h1>Renovation System</h1>
+      <h1>Exterior Renovation System</h1>
+
       <h2>Step 1: Upload house photo</h2>
-      <UploadImage onUploaded={setProject} />
+      <UploadImage onUploaded={handleUploaded} />
+
+      {loadError && <p style={{ color: "red" }}>{loadError}</p>}
 
       {project && (
-        <p>
-          Project ID: {project.project_id} ({project.width} x {project.height} px)
-        </p>
+        <>
+          <p>
+            Project ID: {project.project_id} ({project.width} x {project.height} px)
+          </p>
+          <h2>Step 2: Mark building regions</h2>
+          <RegionEditor
+            projectId={project.project_id}
+            width={project.width}
+            height={project.height}
+          />
+        </>
       )}
     </div>
   );
