@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import UploadImage from "./components/UploadImage";
 import RegionEditor from "./components/RegionEditor";
+import MaterialCatalogue from "./components/MaterialCatalogue";
 
 const API = "http://127.0.0.1:8000";
 
@@ -9,7 +10,7 @@ function App() {
   const [project, setProject] = useState(null);
   const [loadError, setLoadError] = useState("");
 
-  
+
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("project");
     if (!id) return;
@@ -19,7 +20,7 @@ function App() {
       .catch(() => setLoadError("Project not found. Upload the photo again."));
   }, []);
 
-  
+
   function handleUploaded(data) {
     setProject(data);
     window.history.replaceState(null, "", `?project=${data.project_id}`);
@@ -47,7 +48,11 @@ function App() {
           />
         </>
       )}
+      <div style={{ marginTop: 40 }}>
+        <MaterialCatalogue />
+      </div>
     </div>
+
   );
 }
 

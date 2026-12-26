@@ -22,10 +22,22 @@ const COLORS = {
   "Roof Edge": "rgba(120, 120, 120, 0.3)",
 };
 
+function snapshotOf(m) {
+  return {
+    name: m.name,
+    rate: m.rate,
+    labour_rate: m.labour_rate,
+    coverage: m.coverage,
+    wastage_pct: m.wastage_pct,
+    unit: m.unit,
+  };
+}
+
 function RegionEditor({ projectId, width, height }) {
   const [image] = useImage(`${API}/api/projects/${projectId}/image`);
   const [points, setPoints] = useState([]);       // shape being drawn
   const [regions, setRegions] = useState([]);     // saved or finished shapes
+  const [materials, setMaterials] = useState([]); // catalogue
   const [label, setLabel] = useState(LABELS[0]);  // label for the next shape
   const [selected, setSelected] = useState(null); // index of shape being edited
   const [zoom, setZoom] = useState(1);
@@ -42,7 +54,15 @@ function RegionEditor({ projectId, width, height }) {
       .get(`${API}/api/projects/${projectId}/regions`)
       .then((res) => setRegions(res.data.regions))
       .catch(() => setStatus("Could not load saved regions."));
+    axios
+      .get(`${API}/api/materials`)
+      .then((res) => setMaterials(res.data.materials))
+      .catch(() => setStatus("Could not load materials."));
   }, [projectId]);
+
+  function materialsFor(regionLabel) {
+    return materials.filter((m) => m.suitable_for.includes(regionLabel));
+  }
 
   function handleClick(e) {
     const pos = e.target.getStage().getPointerPosition();
@@ -73,7 +93,29 @@ function RegionEditor({ projectId, width, height }) {
   }
 
   function changeLabel(index, newLabel) {
-    setRegions(regions.map((r, i) => (i === index ? { ...r, label: newLabel } : r)));
+    setRegions(
+      regions.map((r, i) => {
+        if (i !== index) return r;
+        // Drop the material if the new label does not suit it
+        const mat = materials.find((m) => m.id === r.material_id);
+        const stillSuitable = mat && mat.suitable_for.includes(newLabel);
+        return stillSuitable
+          ? { ...r, label: newLabel }
+          : { ...r, label: newLabel, material_id: null, rate_snapshot: null };
+      })
+    );
+  }
+
+  function changeMaterial(index, materialId) {
+    const mat = materials.find((m) => m.id === materialId);
+    setRegions(
+      regions.map((r, i) => {
+        if (i !== index) return r;
+        return mat
+          ? { ...r, material_id: mat.id, rate_snapshot: snapshotOf(mat) }
+          : { ...r, material_id: null, rate_snapshot: null };
+      })
+    );
   }
 
   function movePoint(regionIndex, pointIndex, screenX, screenY) {
@@ -102,7 +144,7 @@ function RegionEditor({ projectId, width, height }) {
       <p>
         1. Pick a label. 2. Click points around that part of the house.
         3. Press <b>Finish shape</b>. 4. Press <b>Edit</b> on a shape in the list
-        to drag its corners. 5. Press <b>Save regions</b>.
+        to drag its corners. 5. Choose a material for the shape. 6. Press <b>Save regions</b>.
       </p>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
@@ -125,11 +167,7 @@ function RegionEditor({ projectId, width, height }) {
       </div>
 
       <div style={{ overflow: "auto", maxHeight: 600, border: "1px solid #ccc" }}>
-        <Stage
-          width={stageWidth}
-          height={stageHeight}
-          onClick={handleClick}
-        >
+        <Stage width={stageWidth} height={stageHeight} onClick={handleClick}>
           <Layer>
             <KonvaImage image={image} width={stageWidth} height={stageHeight} />
 
@@ -174,18 +212,44 @@ function RegionEditor({ projectId, width, height }) {
 
       <h3>Shapes ({regions.length})</h3>
       {regions.length === 0 && <p>No shapes yet.</p>}
-      <ul>
+      <ul style={{ paddingLeft: 0, listStyle: "none" }}>
         {regions.map((r, i) => (
-          <li key={i} style={{ marginBottom: 6 }}>
-            <select value={r.label} onChange={(e) => changeLabel(i, e.target.value)}>
-              {LABELS.map((l) => (
-                <option key={l} value={l}>{l}</option>
-              ))}
-            </select>{" "}
-            <button onClick={() => setSelected(selected === i ? null : i)}>
-              {selected === i ? "Done editing" : "Edit"}
-            </button>{" "}
-            <button onClick={() => deleteRegion(i)}>Delete</button>
+          <li key={i} style={{ marginBottom: 12 }}>
+            <div>
+              <select value={r.label} onChange={(e) => changeLabel(i, e.target.value)}>
+                {LABELS.map((l) => (
+                  <option key={l} value={l}>{l}</option>
+                ))}
+              </select>{" "}
+              <button onClick={() => setSelected(selected === i ? null : i)}>
+                {selected === i ? "Done editing" : "Edit"}
+              </button>{" "}
+              <button onClick={() => deleteRegion(i)}>Delete</button>
+            </div>
+
+            <div style={{ marginLeft: 8, marginTop: 4 }}>
+              {r.label === "Window" ? (
+                <span style={{ color: "#666" }}>Windows are not painted or clad.</span>
+              ) : (
+                <>
+                  Material:{" "}
+                  <select
+                    value={r.material_id || ""}
+                    onChange={(e) => changeMaterial(i, e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {materialsFor(r.label).map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                  {r.rate_snapshot && (
+                    <span style={{ marginLeft: 8 }}>
+                      ₹{r.rate_snapshot.rate} per {r.rate_snapshot.unit}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
           </li>
         ))}
       </ul>
