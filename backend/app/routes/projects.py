@@ -5,11 +5,12 @@ from fastapi import APIRouter, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse
 from PIL import Image
 
-from app.schemas import RegionsIn
+from app.schemas import RegionsIn, ScaleIn
 from app.services.redesign import generate_redesign, redesign_path, load_regions
 from app.services.images import save_uploaded_image
 from app.services.regions import prepare_regions
 from app.services.storage import check_project_id, find_project_image, regions_file
+from app.services.scale import compute_scale, load_scale, scale_file
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -57,12 +58,14 @@ def get_regions(project_id: str):
     """Return the saved regions for a project (empty list if none yet)."""
     find_project_image(project_id)
     path = regions_file(project_id)
+    
     if not os.path.exists(path):
         return {"regions": []}
     with open(path) as f:
         return {"regions": json.load(f)}
     
     
+# ------------------------------------------------------------------------------------------------------------------
     
 @router.post("/{project_id}/redesign")
 def make_redesign(project_id: str):
@@ -83,3 +86,33 @@ def get_redesign(project_id: str):
     if not os.path.exists(path):
         raise HTTPException(404, "No preview yet. Generate it first.")
     return FileResponse(path)
+
+
+
+# ------------------------------------------------------------------------------------------------------------------
+@router.post("/{project_id}/scale")
+def save_scale(project_id: str, body: ScaleIn):
+    """Save the scale: two clicked points on a reference object of known width."""
+    find_project_image(project_id)
+    if body.known_width_ft <= 0:
+        raise HTTPException(400, "Real width must be greater than zero.")
+    try:
+        scale = compute_scale(
+            body.x1, body.y1, body.x2, body.y2,
+            body.known_width_ft, body.reference, body.is_default,
+        )
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    with open(scale_file(project_id), "w") as f:
+        json.dump(scale, f)
+    return scale
+
+
+@router.get("/{project_id}/scale")
+def get_scale(project_id: str):
+    """Return the saved scale, or null if none is set yet."""
+    find_project_image(project_id)
+    return load_scale(project_id) or {"scale": None}
+
+
+# ------------------------------------------------------------------------------------------------------------------

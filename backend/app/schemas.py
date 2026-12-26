@@ -11,3 +11,12 @@ class Region(BaseModel):
 
 class RegionsIn(BaseModel):
     regions: List[Region]
+    
+class ScaleIn(BaseModel):
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+    known_width_ft: float
+    reference : str = "Door"
+    is_default:bool = False
