@@ -20,3 +20,9 @@ class ScaleIn(BaseModel):
     known_width_ft: float
     reference : str = "Door"
     is_default:bool = False
+    
+    
+    
+class RatesIn(BaseModel):
+    rate: float
+    labour_rate: float
