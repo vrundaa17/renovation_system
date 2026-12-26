@@ -1,11 +1,12 @@
 import json
 import os
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse
 from PIL import Image
 
 from app.schemas import RegionsIn
+from app.services.redesign import generate_redesign, redesign_path, load_regions
 from app.services.images import save_uploaded_image
 from app.services.regions import prepare_regions
 from app.services.storage import check_project_id, find_project_image, regions_file
@@ -60,3 +61,25 @@ def get_regions(project_id: str):
         return {"regions": []}
     with open(path) as f:
         return {"regions": json.load(f)}
+    
+    
+    
+@router.post("/{project_id}/redesign")
+def make_redesign(project_id: str):
+    """Generate the redesigned preview from the saved regions and materials."""
+    original = find_project_image(project_id)
+    regions = load_regions(project_id)
+    if not regions:
+        raise HTTPException(400, "Save at least one region with a material first.")
+    generate_redesign(project_id, original, regions)
+    return {"message": "Preview generated.", "redesign_url": f"/api/projects/{project_id}/redesign"}
+
+
+@router.get("/{project_id}/redesign")
+def get_redesign(project_id: str):
+    """Return the generated redesigned image."""
+    find_project_image(project_id)
+    path = redesign_path(project_id)
+    if not os.path.exists(path):
+        raise HTTPException(404, "No preview yet. Generate it first.")
+    return FileResponse(path)

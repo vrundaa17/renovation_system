@@ -3,6 +3,8 @@ import axios from "axios";
 import UploadImage from "./components/UploadImage";
 import RegionEditor from "./components/RegionEditor";
 import MaterialCatalogue from "./components/MaterialCatalogue";
+import RedesignPreview from "./components/RedesignPreview";
+
 
 const API = "http://127.0.0.1:8000";
 
@@ -46,6 +48,7 @@ function App() {
             width={project.width}
             height={project.height}
           />
+          <RedesignPreview projectId={project.project_id} />
         </>
       )}
       <div style={{ marginTop: 40 }}>
