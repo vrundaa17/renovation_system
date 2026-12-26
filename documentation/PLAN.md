@@ -11,9 +11,13 @@ generation, authentication, and deployment are deferred to advanced enhancements
 
 
 ## Stages
-| Deliverable                                    |
-|------------------------------------------------|
-| Environment setup, frontend_backend connection |
-| Image upload and validation                    |
-| Editable region selection                      |
-| Material catalogue and region material mapping |
+| Deliverable                                    |      |
+|------------------------------------------------|------|
+| Environment setup, frontend_backend connection | Y    |
+| Image upload and validation                    | Y    |
+| Editable region selection                      | Y    |
+| Material catalogue and region material mapping |      |
+| Mask-based redesign preview                    |      |
+| Area, quantity and cost estimation             |      |
+| Save reopen projects and PDF report            |      |
+| UI polish                                      |      |
