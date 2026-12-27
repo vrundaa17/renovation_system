@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
+import { CATEGORY_COLORS } from "../utils/theme";
 
 const API = "http://127.0.0.1:8000";
 
-function MaterialCatalogue() {
+function Catalogue() {
   const [materials, setMaterials] = useState([]);
   const [category, setCategory] = useState("All");
   const [error, setError] = useState("");
@@ -16,46 +17,54 @@ function MaterialCatalogue() {
   }, []);
 
   const categories = ["All", ...new Set(materials.map((m) => m.category))];
-  const shown = category === "All"
-    ? materials
-    : materials.filter((m) => m.category === category);
+  const shown = category === "All" ? materials : materials.filter((m) => m.category === category);
 
   return (
     <div>
-      <h2>Material catalogue</h2>
-      <p style={{ color: "#666" }}>
-        Rates are sample values for demonstration, not verified market quotations.
-      </p>
-
-      <label>
-        Category:{" "}
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          {categories.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-      </label>
-
-      {error && <p style={{ color: "red" }}>{error}</p>}
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
-        {shown.map((m) => (
-          <div
-            key={m.id}
-            style={{ border: "1px solid #ccc", borderRadius: 8, padding: 12, width: 220 }}
+      <div className="chips">
+        {categories.map((c) => (
+          <button
+            key={c}
+            className={`chip ${category === c ? "chip-active" : ""}`}
+            onClick={() => setCategory(c)}
           >
-            <h3 style={{ margin: "0 0 6px" }}>{m.name}</h3>
-            <p style={{ margin: "0 0 6px" }}>{m.description}</p>
-            <p style={{ margin: "0 0 4px" }}>Category: {m.category}</p>
-            <p style={{ margin: "0 0 4px" }}>Rate: ₹{m.rate} per {m.unit}</p>
-            <p style={{ margin: "0 0 4px" }}>Labour: ₹{m.labour_rate} per {m.unit}</p>
-            <p style={{ margin: "0 0 4px" }}>Coverage: {m.coverage} per {m.unit}</p>
-            <p style={{ margin: 0 }}>Wastage: {m.wastage_pct}%</p>
-          </div>
+            {c}
+          </button>
         ))}
       </div>
+
+      {error && <div className="alert alert-error">{error}</div>}
+
+      <div className="catalogue-grid">
+        {shown.map((m) => (
+          <article key={m.id} className="mat-card">
+            <div className="mat-swatch" style={{ background: CATEGORY_COLORS[m.category] || "#64748b" }}>
+              {m.category}
+            </div>
+            <div className="mat-body">
+              <h3>{m.name}</h3>
+              <p className="muted-small">{m.description}</p>
+              <div className="mat-price">
+                ₹{m.rate} <span>per {m.unit}</span>
+              </div>
+              <div className="mat-meta">
+                Labour ₹{m.labour_rate} · coverage {m.coverage} per {m.unit} · wastage {m.wastage_pct}%
+              </div>
+              <div className="chips small">
+                {m.suitable_for.map((s) => (
+                  <span key={s} className="tag">{s}</span>
+                ))}
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <p className="muted-small">
+        Sample rates for demonstration, not verified market quotations.
+      </p>
     </div>
   );
 }
 
-export default MaterialCatalogue;
+export default Catalogue;

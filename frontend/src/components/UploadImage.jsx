@@ -1,58 +1,56 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import axios from "axios";
 
+const API = "http://127.0.0.1:8000";
+
 function UploadImage({ onUploaded }) {
-  const [preview, setPreview] = useState(null);
-  const [message, setMessage] = useState("");
+  const inputRef = useRef(null);
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
 
-  async function handleFileChange(e) {
-    const file = e.target.files[0];
+  async function upload(file) {
     if (!file) return;
-
+    setBusy(true);
     setError("");
-    setMessage("");
-    setPreview(URL.createObjectURL(file));
-    setLoading(true);
-
     const formData = new FormData();
     formData.append("file", file);
-
     try {
-      const res = await axios.post(
-        "http://127.0.0.1:8000/api/projects/upload",
-        formData
-      );
-      setMessage(res.data.message);
+      const res = await axios.post(`${API}/api/projects/upload`, formData);
       onUploaded(res.data);
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          "Upload failed. Check that the backend is running."
-      );
-      setPreview(null);
+      const detail = err.response?.data?.detail;
+      setError(typeof detail === "string" ? detail : "Upload failed. Check that the backend is running.");
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
   return (
     <div>
-      <p>Upload a clear daytime photo of the front or exterior of your house (JPG or PNG).</p>
-      <input type="file" accept="image/jpeg,image/png" onChange={handleFileChange} />
-
-      {loading && <p>Uploading...</p>}
-      {message && <p style={{ color: "green" }}>{message}</p>}
-      {error && <p style={{ color: "red" }}>{error}</p>}
-
-      {preview && (
-        <img
-          src={preview}
-          alt="Selected house"
-          style={{ maxWidth: "100%", marginTop: 16, borderRadius: 8 }}
+      <div
+        className={`dropzone ${dragging ? "dropzone-over" : ""}`}
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          upload(e.dataTransfer.files[0]);
+        }}
+      >
+        <div className="dropzone-icon">⤒</div>
+        <p><b>{busy ? "Uploading…" : "Drop a house photo here"}</b></p>
+        <p className="muted-small">or click to choose a JPG or PNG, at least 400 px wide</p>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/jpeg,image/png"
+          hidden
+          onChange={(e) => upload(e.target.files[0])}
         />
-      )}
+      </div>
+      {error && <div className="alert alert-error" style={{ marginTop: 12 }}>{error}</div>}
     </div>
   );
 }
