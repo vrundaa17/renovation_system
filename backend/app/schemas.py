@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Dict
 from pydantic import BaseModel
 
 
@@ -7,7 +7,7 @@ class Region(BaseModel):
     points: List[float]  
     material_id: Optional[str] = None
     rate_snapshot: Optional[dict] = None
-
+    dimensions: Optional[Dict[str, float]] = None
 
 class RegionsIn(BaseModel):
     regions: List[Region]
@@ -26,3 +26,22 @@ class ScaleIn(BaseModel):
 class RatesIn(BaseModel):
     rate: float
     labour_rate: float
+    
+    
+class NameIn(BaseModel):
+    name: str
+    
+class DesignIn(BaseModel):
+    name: str = ""
+    
+    
+    
+class RegisterIn(BaseModel):
+    email: str
+    password: str
+    name: str = ""
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
