@@ -144,6 +144,9 @@ function RegionEditor({ projectId, width, height, scale, onScaleSaved, scaleRequ
   function changeDimensions(i, dimensions) {
     updateRegions((prev) => prev.map((r, j) => (j === i ? { ...r, dimensions } : r)));
   }
+  function changeColour(i, hex) {
+    updateRegions((prev) => prev.map((r, j) => (j === i ? { ...r, color: hex } : r)));
+  }
 
   function movePoint(i, p, x, y, s) {
     updateRegions((prev) =>
@@ -312,7 +315,7 @@ function RegionEditor({ projectId, width, height, scale, onScaleSaved, scaleRequ
                   key={`line-${i}`}
                   points={r.points.map((v) => v * s)}
                   closed
-                  fill={`${LABEL_COLORS[r.label]}55`}
+                  fill={`${r.color || LABEL_COLORS[r.label]}55`}
                   stroke={selected === i ? LABEL_COLORS[r.label] : "rgba(15, 23, 42, 0.55)"}
                   strokeWidth={selected === i ? 3 : 1}
                   onClick={(e) => {
@@ -375,6 +378,7 @@ function RegionEditor({ projectId, width, height, scale, onScaleSaved, scaleRequ
               onLabel={changeLabel}
               onMaterial={changeMaterial}
               onDimensions={changeDimensions}
+              onColour={changeColour}
               onDelete={deleteRegion}
             />
           )}

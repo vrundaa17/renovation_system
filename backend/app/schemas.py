@@ -8,9 +8,11 @@ class Region(BaseModel):
     material_id: Optional[str] = None
     rate_snapshot: Optional[dict] = None
     dimensions: Optional[Dict[str, float]] = None
+    color: Optional[str] = None
 
 class RegionsIn(BaseModel):
     regions: List[Region]
+    
     
 class ScaleIn(BaseModel):
     x1: float

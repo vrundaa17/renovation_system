@@ -14,13 +14,14 @@ def save_designs(project_id: str, designs: list) -> None:
 
 
 def snapshot_assignments(regions: list) -> list:
-    """Record the material each saved shape uses, by shape index."""
+    """Record the material and colour each saved shape uses, by shape index."""
     return [
         {
             "index": i,
             "label": r["label"],
             "material_id": r.get("material_id"),
             "rate_snapshot": r.get("rate_snapshot"),
+            "color": r.get("color"),
         }
         for i, r in enumerate(regions)
     ]
@@ -34,7 +35,7 @@ def find_design(project_id: str, design_id: str):
 
 
 def apply_design(regions: list, design: dict) -> list:
-    """Copy of the regions with the design's materials applied, matched by shape index."""
+    """Copy of the regions with the design's materials and colours applied, matched by shape index."""
     by_index = {a["index"]: a for a in design["assignments"]}
     result = []
     for i, r in enumerate(regions):
@@ -45,9 +46,11 @@ def apply_design(regions: list, design: dict) -> list:
         if a and mat and r["label"] != "Window" and r["label"] in mat["suitable_for"]:
             new["material_id"] = mat_id
             new["rate_snapshot"] = a.get("rate_snapshot")
+            new["color"] = a.get("color")
         else:
             new["material_id"] = None
             new["rate_snapshot"] = None
+            new["color"] = None
         result.append(new)
     return result
 

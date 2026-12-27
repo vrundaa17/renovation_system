@@ -3,19 +3,18 @@ import axios from "axios";
 import TopNav from "./components/TopNav";
 import Dashboard from "./components/Dashboard";
 import RegionEditor from "./components/RegionEditor";
-import RedesignPreview from "./components/RedesignPreview";
+import DesignStudio from "./components/DesignStudio";
 import CostSummary from "./components/CostSummary";
-import { basisClass } from "./utils/basis";
-import "./styles/app.css";
-import DesignsPanel from "./components/DesignsPanel";
 import SignIn from "./components/SignIn";
+import { basisClass } from "./utils/basis";
 import { getToken, clearToken, signOutOnServer } from "./utils/auth";
+import "./styles/app.css";
 
 const API = "http://127.0.0.1:8000";
 
 const TABS = [
   { id: "edit", label: "Mark & materials" },
-  { id: "preview", label: "Preview" },
+  { id: "preview", label: "Preview & designs" },
   { id: "costs", label: "Costs" },
   { id: "report", label: "Report" },
 ];
@@ -69,9 +68,9 @@ function App() {
   const [scale, setScale] = useState(null);
   const [tab, setTab] = useState("edit");
   const [scaleRequest, setScaleRequest] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!getToken()) {
@@ -85,13 +84,13 @@ function App() {
       .finally(() => setChecking(false));
   }, []);
 
-  async function handleSignOut() {
-    await signOutOnServer();
-    setUser(null);
-    setProject(null);
-    setView("dashboard");
-    window.history.replaceState(null, "", window.location.pathname);
-  }
+  // Open the project named in the address, once the user is signed in
+  useEffect(() => {
+    if (!user) return;
+    const id = new URLSearchParams(window.location.search).get("project");
+    if (id) openProject(id);
+  }, [user]);
+
   function openProject(id) {
     setError("");
     axios
@@ -109,11 +108,6 @@ function App() {
       .then((res) => setScale(res.data.ft_per_px ? res.data : null))
       .catch(() => setScale(null));
   }
-
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("project");
-    if (id) openProject(id);
-  }, []);
 
   function handleUploaded(data) {
     setProject(data);
@@ -134,6 +128,20 @@ function App() {
   function requestScale() {
     setTab("edit");
     setScaleRequest((n) => n + 1);
+  }
+
+  function handleApplied() {
+    setReloadKey((k) => k + 1);
+    setTab("edit");
+  }
+
+  async function handleSignOut() {
+    await signOutOnServer();
+    setUser(null);
+    setProject(null);
+    setScale(null);
+    setView("dashboard");
+    window.history.replaceState(null, "", window.location.pathname);
   }
 
   async function downloadReport(id) {
@@ -157,8 +165,6 @@ function App() {
     }
   }
 
-  const id = project?.project_id;
-
   if (checking) {
     return <div className="signin-wrap"><p className="muted">Loading…</p></div>;
   }
@@ -166,6 +172,8 @@ function App() {
   if (!user) {
     return <SignIn onSignedIn={setUser} />;
   }
+
+  const id = project?.project_id;
 
   return (
     <div>
@@ -188,18 +196,19 @@ function App() {
               </div>
               <ScaleChip scale={scale} onSet={requestScale} />
             </div>
+
             {!scale && (
               <div className="alert alert-warn scale-banner">
                 <b>Set the scale before you measure.</b>
                 <p>
                   The app sees only pixels, not feet. Without a scale it cannot calculate
-                  areas, quantities, costs or the report, so those stay empty. You can draw
-                  and label shapes now, but to get numbers, click <b>Set scale</b> at the top
-                  right, click the two edges of a known object such as the front door, and
-                  enter its real width.
+                  areas, quantities, costs or the report. You can draw and label shapes now,
+                  but to get numbers, click <b>Set scale</b> at the top right, click the two
+                  edges of a known object such as the front door, and enter its real width.
                 </p>
               </div>
             )}
+
             <nav className="tabs">
               {TABS.map((t, n) => (
                 <button
@@ -215,6 +224,7 @@ function App() {
 
             <section hidden={tab !== "edit"}>
               <RegionEditor
+                key={reloadKey}
                 projectId={id}
                 width={project.width}
                 height={project.height}
@@ -224,22 +234,17 @@ function App() {
               />
             </section>
 
-            <section hidden={tab !== "preview"}>
-              <RedesignPreview projectId={id} />
-              <DesignsPanel
-                projectId={id}
-                onApplied={() => {
-                  setReloadKey((k) => k + 1);
-                  setTab("edit");
-                }}
-              />
-            </section>
+            {tab === "preview" && (
+              <DesignStudio projectId={id} onApplied={handleApplied} />
+            )}
 
-            <section hidden={tab !== "costs"}>
-              <CostSummary projectId={id} />
-            </section>
+            {tab === "costs" && (
+              <div className="studio">
+                <CostSummary projectId={id} />
+              </div>
+            )}
 
-            <section hidden={tab !== "report"}>
+            {tab === "report" && (
               <div className="report-card">
                 <h2>Download the report</h2>
                 <p className="muted">A five-page PDF to share with a contractor.</p>
@@ -263,7 +268,7 @@ function App() {
                   {downloading ? "Creating report…" : "Download PDF report"}
                 </button>
               </div>
-            </section>
+            )}
           </>
         )}
       </main>

@@ -22,8 +22,7 @@ from app.services.designs import (
 load_designs, save_designs, snapshot_assignments,
     find_design, apply_design, design_image_path,
 )
-from app.services.redesign import generate_redesign
-from app.services.store import get_data, set_data
+from app.services.store import set_data
 from app.routes.auth import current_user
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -293,12 +292,15 @@ def apply_design_to_editor(project_id: str, design_id: str, user=Depends(current
 
 @router.get("/{project_id}/designs/{design_id}/preview")
 def design_preview(project_id: str, design_id: str, user=Depends(current_user)):
+    """Redesign image for one design. Built once, then served from disk."""
     design = _design_or_404(project_id, design_id, user)
-    original = _owned(project_id, user)
-    regions = apply_design(load_regions(project_id), design)
     out = design_image_path(project_id, design_id)
-    generate_redesign(project_id, original, regions, out_path=out)
+    if not os.path.exists(out):
+        original = _owned(project_id, user)
+        regions = apply_design(load_regions(project_id), design)
+        generate_redesign(project_id, original, regions, out_path=out)
     return FileResponse(out)
+
 
 
 @router.get("/{project_id}/designs/{design_id}/costs")

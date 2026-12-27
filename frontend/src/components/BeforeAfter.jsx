@@ -62,7 +62,9 @@ function BeforeAfter({
             style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
           />
         )}
-
+        {!after.src && !after.failed && afterSrc && (
+          <div className="ba-loading">Preparing preview…</div>
+        )}
         <div className="ba-handle" style={{ left: `${pos}%` }}>
           <span className="ba-knob">⇆</span>
         </div>

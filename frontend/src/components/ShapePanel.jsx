@@ -1,6 +1,6 @@
 import DimensionInputs from "./DimensionInputs";
 import { basisClass } from "../utils/basis";
-import { LABELS, LABEL_COLORS } from "../utils/theme";
+import { LABELS, LABEL_COLORS, MATERIAL_DEFAULT_HEX } from "../utils/theme";
 
 function Stat({ label, value }) {
   return (
@@ -13,7 +13,7 @@ function Stat({ label, value }) {
 
 function ShapePanel({
   regions, selected, onSelect, measurements, materials,
-  drawing, onLabel, onMaterial, onDimensions, onDelete,
+  drawing, onLabel, onMaterial, onDimensions, onColour, onDelete,
 }) {
   if (regions.length === 0) {
     return (
@@ -44,7 +44,7 @@ function ShapePanel({
               className={`shape-row ${selected === i ? "shape-row-active" : ""}`}
               onClick={() => onSelect(i)}
             >
-              <span className="dot" style={{ background: LABEL_COLORS[s.label] }} />
+              <span className="dot" style={{ background: s.color || LABEL_COLORS[s.label] }} />
               <span className="shape-row-name">{s.label}</span>
               <span className="shape-row-meta">
                 {s.label === "Window" ? "Not painted" : s.rate_snapshot?.name || "No material"}
@@ -87,6 +87,22 @@ function ShapePanel({
                 </span>
               )}
             </label>
+          )}
+
+          {!isWindow && r.material_id && (
+            <div className="field-inline colour-row">
+              Colour
+              <input
+                type="color"
+                value={r.color || MATERIAL_DEFAULT_HEX[r.material_id] || "#cccccc"}
+                onChange={(e) => onColour(selected, e.target.value)}
+              />
+              {r.color && (
+                <button className="btn btn-small btn-ghost" onClick={() => onColour(selected, null)}>
+                  Use default
+                </button>
+              )}
+            </div>
           )}
 
           {!isWindow && (

@@ -20,3 +20,14 @@ export const CATEGORY_COLORS = {
   Railing: "#0284c7",
   Panels: "#9333ea",
 };
+
+// Default preview colour for each material (matches the backend defaults)
+export const MATERIAL_DEFAULT_HEX = {
+  paint: "#ebdcc8",
+  stone: "#a08c78",
+  tiles: "#b4643c",
+  texture: "#aaaaaa",
+  glass_railing: "#aad7e6",
+  metal_railing: "#5a5a5a",
+  panels: "#785032",
+};
