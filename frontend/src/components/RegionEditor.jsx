@@ -1,26 +1,13 @@
 import { useEffect, useState } from "react";
-import { Stage, Layer, Image as KonvaImage, Line, Circle } from "react-konva";
-import useImage from "use-image";
+import { Line, Circle } from "react-konva";
 import axios from "axios";
+import PhotoCanvas from "./PhotoCanvas";
+import ShapePanel from "./ShapePanel";
+import { LABELS, LABEL_COLORS } from "../utils/theme";
 
 const API = "http://127.0.0.1:8000";
-const MAX_WIDTH = 800;
-const HANDLE_RADIUS = 4; // screen pixels, stays the same at any zoom
-
-const LABELS = [
-  "Main Wall", "Balcony", "Pillar", "Parapet Wall",
-  "Gate Area", "Window", "Roof Edge",
-];
-
-const COLORS = {
-  "Main Wall": "rgba(0, 120, 255, 0.3)",
-  "Balcony": "rgba(0, 180, 120, 0.3)",
-  "Pillar": "rgba(255, 160, 0, 0.3)",
-  "Parapet Wall": "rgba(160, 0, 255, 0.3)",
-  "Gate Area": "rgba(255, 220, 0, 0.3)",
-  "Window": "rgba(255, 0, 0, 0.3)",
-  "Roof Edge": "rgba(120, 120, 120, 0.3)",
-};
+const REFERENCES = ["Door", "Window", "Wall"];
+const DEFAULTS = { Door: 3, Window: 3, Wall: 20 };
 
 function snapshotOf(m) {
   return {
@@ -33,48 +20,81 @@ function snapshotOf(m) {
   };
 }
 
-function RegionEditor({ projectId, width, height }) {
-  const [image] = useImage(`${API}/api/projects/${projectId}/image`);
-  const [points, setPoints] = useState([]);       // shape being drawn
-  const [regions, setRegions] = useState([]);     // saved or finished shapes
-  const [materials, setMaterials] = useState([]); // catalogue
-  const [label, setLabel] = useState(LABELS[0]);  // label for the next shape
-  const [selected, setSelected] = useState(null); // index of shape being edited
-  const [zoom, setZoom] = useState(1);
+function errorText(err, fallback) {
+  const detail = err.response?.data?.detail;
+  return typeof detail === "string" ? detail : fallback;
+}
+
+function RegionEditor({ projectId, width, height, scale, onScaleSaved, scaleRequest, reloadKey }) {
+  const imageUrl = `${API}/api/projects/${projectId}/image`;
+
+  const [mode, setMode] = useState("draw");
+  const [points, setPoints] = useState([]);
+  const [regions, setRegions] = useState([]);
+  const [materials, setMaterials] = useState([]);
+  const [measurements, setMeasurements] = useState([]);
+  const [label, setLabel] = useState(LABELS[0]);
+  const [selected, setSelected] = useState(null);
+  const [dirty, setDirty] = useState(false);
+  const [scaleClicks, setScaleClicks] = useState([]);
+  const [reference, setReference] = useState("Door");
+  const [knownWidth, setKnownWidth] = useState(3);
+  const [useDefault, setUseDefault] = useState(false);
   const [status, setStatus] = useState("");
 
-  // s = screen pixels per original image pixel
-  const fit = Math.min(1, MAX_WIDTH / width);
-  const s = fit * zoom;
-  const stageWidth = width * s;
-  const stageHeight = height * s;
+  const shownWidth = useDefault ? DEFAULTS[reference] : knownWidth;
 
   useEffect(() => {
     axios
       .get(`${API}/api/projects/${projectId}/regions`)
       .then((res) => setRegions(res.data.regions))
-      .catch(() => setStatus("Could not load saved regions."));
+      .catch(() => setStatus("Could not load saved shapes."));
     axios
       .get(`${API}/api/materials`)
       .then((res) => setMaterials(res.data.materials))
       .catch(() => setStatus("Could not load materials."));
   }, [projectId]);
 
-  function materialsFor(regionLabel) {
-    return materials.filter((m) => m.suitable_for.includes(regionLabel));
+  function loadMeasurements() {
+    axios
+      .get(`${API}/api/projects/${projectId}/measurements`)
+      .then((res) => setMeasurements(res.data.measurements))
+      .catch(() => setMeasurements([]));
   }
 
-  function handleClick(e) {
-    const pos = e.target.getStage().getPointerPosition();
-    setPoints([...points, pos.x / s, pos.y / s]);
+  useEffect(() => {
+    loadMeasurements();
+  }, [projectId, scale, reloadKey]);
+
+  useEffect(() => {
+    if (scaleRequest) setMode("scale");
+  }, [scaleRequest]);
+
+  function updateRegions(change) {
+    setRegions((prev) => change(prev));
+    setDirty(true);
+  }
+
+  function handleStageClick(x, y) {
+    if (mode === "scale") {
+      if (scaleClicks.length < 4) setScaleClicks([...scaleClicks, x, y]);
+      return;
+    }
+    if (mode === "select") {
+      setSelected(null);
+      return;
+    }
+    setPoints([...points, x, y]);
   }
 
   function finishShape() {
     if (points.length < 6) {
-      alert("Click at least 3 points to make a shape.");
+      setStatus("Click at least 3 points to make a shape.");
       return;
     }
-    setRegions([...regions, { label, points }]);
+    const newIndex = regions.length;
+    updateRegions((prev) => [...prev, { label, points }]);
+    setSelected(newIndex);
     setPoints([]);
     setStatus("");
   }
@@ -87,30 +107,33 @@ function RegionEditor({ projectId, width, height }) {
     setPoints([]);
   }
 
-  function deleteRegion(index) {
-    setRegions(regions.filter((_, i) => i !== index));
-    if (selected === index) setSelected(null);
+  function deleteRegion(i) {
+    updateRegions((prev) => prev.filter((_, j) => j !== i));
+    setSelected(null);
   }
 
-  function changeLabel(index, newLabel) {
-    setRegions(
-      regions.map((r, i) => {
-        if (i !== index) return r;
-        // Drop the material if the new label does not suit it
-        const mat = materials.find((m) => m.id === r.material_id);
-        const stillSuitable = mat && mat.suitable_for.includes(newLabel);
-        return stillSuitable
-          ? { ...r, label: newLabel }
-          : { ...r, label: newLabel, material_id: null, rate_snapshot: null };
+  function changeLabel(i, newLabel) {
+    const current = regions[i];
+    const mat = materials.find((m) => m.id === current.material_id);
+    const dropsMaterial = mat && !mat.suitable_for.includes(newLabel);
+    updateRegions((prev) =>
+      prev.map((r, j) => {
+        if (j !== i) return r;
+        return dropsMaterial
+          ? { ...r, label: newLabel, material_id: null, rate_snapshot: null }
+          : { ...r, label: newLabel };
       })
     );
+    if (dropsMaterial) {
+      setStatus(`${mat.name} was removed because it does not suit ${newLabel}.`);
+    }
   }
 
-  function changeMaterial(index, materialId) {
+  function changeMaterial(i, materialId) {
     const mat = materials.find((m) => m.id === materialId);
-    setRegions(
-      regions.map((r, i) => {
-        if (i !== index) return r;
+    updateRegions((prev) =>
+      prev.map((r, j) => {
+        if (j !== i) return r;
         return mat
           ? { ...r, material_id: mat.id, rate_snapshot: snapshotOf(mat) }
           : { ...r, material_id: null, rate_snapshot: null };
@@ -118,143 +141,247 @@ function RegionEditor({ projectId, width, height }) {
     );
   }
 
-  function movePoint(regionIndex, pointIndex, screenX, screenY) {
-    setRegions((prev) =>
-      prev.map((r, i) => {
-        if (i !== regionIndex) return r;
+  function changeDimensions(i, dimensions) {
+    updateRegions((prev) => prev.map((r, j) => (j === i ? { ...r, dimensions } : r)));
+  }
+
+  function movePoint(i, p, x, y, s) {
+    updateRegions((prev) =>
+      prev.map((r, j) => {
+        if (j !== i) return r;
         const pts = [...r.points];
-        pts[pointIndex * 2] = screenX / s;
-        pts[pointIndex * 2 + 1] = screenY / s;
+        pts[p * 2] = x / s;
+        pts[p * 2 + 1] = y / s;
         return { ...r, points: pts };
       })
     );
   }
 
-  async function saveRegions() {
+  async function saveShapes() {
     try {
       await axios.post(`${API}/api/projects/${projectId}/regions`, { regions });
-      setStatus("Regions saved.");
+      setDirty(false);
+      setStatus("Saved.");
+      loadMeasurements();
     } catch (err) {
-      setStatus(err.response?.data?.detail || "Save failed.");
+      setStatus(errorText(err, "Save failed."));
     }
   }
 
-  return (
+  async function saveScale() {
+    if (scaleClicks.length !== 4) {
+      setStatus("Click the two edges of the reference on the photo first.");
+      return;
+    }
+    try {
+      const res = await axios.post(`${API}/api/projects/${projectId}/scale`, {
+        x1: scaleClicks[0],
+        y1: scaleClicks[1],
+        x2: scaleClicks[2],
+        y2: scaleClicks[3],
+        known_width_ft: Number(shownWidth),
+        reference,
+        is_default: useDefault,
+      });
+      onScaleSaved(res.data);
+      setScaleClicks([]);
+      setStatus("Scale saved.");
+    } catch (err) {
+      setStatus(errorText(err, "Could not save the scale."));
+    }
+  }
+
+  const scalePanel = (
     <div>
-      <p>
-        1. Pick a label. 2. Click points around that part of the house.
-        3. Press <b>Finish shape</b>. 4. Press <b>Edit</b> on a shape in the list
-        to drag its corners. 5. Choose a material for the shape. 6. Press <b>Save regions</b>.
+      <div className="panel-title">Set the scale</div>
+      <p className="muted-small">
+        Click the two edges of something with a known width, such as the front door,
+        then enter its width.
       </p>
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-        <select value={label} onChange={(e) => setLabel(e.target.value)}>
-          {LABELS.map((l) => (
-            <option key={l} value={l}>{l}</option>
+      <div className="scale-steps">
+        <span className={scaleClicks.length >= 2 ? "done" : ""}>1 · left edge</span>
+        <span className={scaleClicks.length === 4 ? "done" : ""}>2 · right edge</span>
+        <span>3 · save</span>
+      </div>
+
+      <label className="field">
+        Reference
+        <select value={reference} onChange={(e) => setReference(e.target.value)}>
+          {REFERENCES.map((r) => (
+            <option key={r} value={r}>{r}</option>
           ))}
         </select>
-        <button onClick={undoPoint} disabled={points.length === 0}>Undo point</button>
-        <button onClick={finishShape} disabled={points.length < 6}>Finish shape</button>
-        <button onClick={clearDrawing} disabled={points.length === 0}>Clear drawing</button>
-        <button onClick={saveRegions}>Save regions</button>
+      </label>
+
+      <label className="field">
+        Real width (ft)
+        <input
+          type="number"
+          step="0.1"
+          min="0.1"
+          value={shownWidth}
+          disabled={useDefault}
+          onChange={(e) => setKnownWidth(e.target.value)}
+          style={{ width: 100 }}
+        />
+      </label>
+
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={useDefault}
+          onChange={(e) => setUseDefault(e.target.checked)}
+        />
+        I don't know this (use default)
+      </label>
+
+      <div className="btn-row">
+        <button className="btn" onClick={() => setScaleClicks([])} disabled={scaleClicks.length === 0}>
+          Start again
+        </button>
+        <button className="btn btn-primary" onClick={saveScale}>Save scale</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      <div className="editor-bar">
+        <div className="segmented">
+          <button
+            className={`seg ${mode !== "scale" ? "seg-active" : ""}`}
+            onClick={() => setMode(mode === "scale" ? "draw" : mode)}
+          >
+            Shapes
+          </button>
+          <button
+            className={`seg ${mode === "scale" ? "seg-active" : ""}`}
+            onClick={() => setMode("scale")}
+          >
+            Scale
+          </button>
+        </div>
+
+        {mode !== "scale" && (
+          <div className="draw-tools">
+            <div className="tool-switch">
+              <button
+                className={`tool ${mode === "draw" ? "tool-active" : ""}`}
+                onClick={() => setMode("draw")}
+                title="Click to add corners"
+              >
+                ✏ Draw
+              </button>
+              <button
+                className={`tool ${mode === "select" ? "tool-active" : ""}`}
+                onClick={() => setMode("select")}
+                title="Click a shape to select it"
+              >
+                ↖ Select
+              </button>
+            </div>
+
+            {mode === "draw" && (
+              <>
+                <select value={label} onChange={(e) => setLabel(e.target.value)} title="Label for the next shape">
+                  {LABELS.map((l) => (
+                    <option key={l} value={l}>{l}</option>
+                  ))}
+                </select>
+                <button className="btn" onClick={undoPoint} disabled={points.length === 0}>Undo</button>
+                <button className="btn" onClick={finishShape} disabled={points.length < 6}>Finish shape</button>
+                <button className="btn btn-ghost" onClick={clearDrawing} disabled={points.length === 0}>Clear</button>
+              </>
+            )}
+          </div>
+        )}
+
+        <div className="editor-save">
+          {dirty && <span className="pill-unsaved">Unsaved changes</span>}
+          <button className="btn btn-primary" onClick={saveShapes} disabled={!dirty}>Save</button>
+        </div>
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 12, alignItems: "center" }}>
-        <button onClick={() => setZoom((z) => Math.min(4, z + 0.5))}>Zoom in +</button>
-        <button onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>Zoom out -</button>
-        <button onClick={() => setZoom(1)}>Reset zoom</button>
-        <span>Zoom: {Math.round(zoom * 100)}%</span>
-      </div>
-
-      <div style={{ overflow: "auto", maxHeight: 600, border: "1px solid #ccc" }}>
-        <Stage width={stageWidth} height={stageHeight} onClick={handleClick}>
-          <Layer>
-            <KonvaImage image={image} width={stageWidth} height={stageHeight} />
-
-            {regions.map((r, i) => (
-              <Line
-                key={`line-${i}`}
-                points={r.points.map((v) => v * s)}
-                closed
-                fill={COLORS[r.label]}
-                stroke={selected === i ? "black" : "rgba(0,0,0,0.5)"}
-                strokeWidth={selected === i ? 2 : 1}
-              />
-            ))}
-
-            {/* Corner handles, only for the shape being edited */}
-            {selected !== null && regions[selected] &&
-              Array.from({ length: regions[selected].points.length / 2 }, (_, p) => (
-                <Circle
-                  key={`handle-${p}`}
-                  x={regions[selected].points[p * 2] * s}
-                  y={regions[selected].points[p * 2 + 1] * s}
-                  radius={HANDLE_RADIUS}
-                  fill="white"
-                  stroke="black"
-                  strokeWidth={1}
-                  draggable
-                  onClick={(e) => { e.cancelBubble = true; }}
-                  onDragMove={(e) => movePoint(selected, p, e.target.x(), e.target.y())}
+      <div className="workspace">
+        <PhotoCanvas imageUrl={imageUrl} width={width} height={height} onStageClick={handleStageClick}>
+          {(s) => (
+            <>
+              {regions.map((r, i) => (
+                <Line
+                  key={`line-${i}`}
+                  points={r.points.map((v) => v * s)}
+                  closed
+                  fill={`${LABEL_COLORS[r.label]}55`}
+                  stroke={selected === i ? LABEL_COLORS[r.label] : "rgba(15, 23, 42, 0.55)"}
+                  strokeWidth={selected === i ? 3 : 1}
+                  onClick={(e) => {
+                    if (mode === "select") {
+                      e.cancelBubble = true;
+                      setSelected(i);
+                    }
+                  }}
                 />
               ))}
 
-            {points.length > 0 && (
-              <Line
-                points={points.map((v) => v * s)}
-                stroke="red"
-                strokeWidth={2}
-              />
-            )}
-          </Layer>
-        </Stage>
+              {mode === "select" && selected !== null && regions[selected] &&
+                Array.from({ length: regions[selected].points.length / 2 }, (_, p) => (
+                  <Circle
+                    key={`handle-${p}`}
+                    x={regions[selected].points[p * 2] * s}
+                    y={regions[selected].points[p * 2 + 1] * s}
+                    radius={4}
+                    fill="white"
+                    stroke="#0f172a"
+                    strokeWidth={1}
+                    draggable
+                    onClick={(e) => { e.cancelBubble = true; }}
+                    onDragMove={(e) => movePoint(selected, p, e.target.x(), e.target.y(), s)}
+                  />
+                ))}
+
+              {points.length > 0 && (
+                <Line points={points.map((v) => v * s)} stroke="#ef4444" strokeWidth={2} />
+              )}
+
+              {mode === "scale" &&
+                Array.from({ length: scaleClicks.length / 2 }, (_, p) => (
+                  <Circle
+                    key={`sc-${p}`}
+                    x={scaleClicks[p * 2] * s}
+                    y={scaleClicks[p * 2 + 1] * s}
+                    radius={5}
+                    fill="#f59e0b"
+                  />
+                ))}
+              {mode === "scale" && scaleClicks.length === 4 && (
+                <Line points={scaleClicks.map((v) => v * s)} stroke="#f59e0b" strokeWidth={3} />
+              )}
+            </>
+          )}
+        </PhotoCanvas>
+
+        <aside className="side-panel">
+          {mode === "scale" ? (
+            scalePanel
+          ) : (
+            <ShapePanel
+              regions={regions}
+              selected={selected}
+              onSelect={setSelected}
+              measurements={measurements}
+              materials={materials}
+              drawing={points.length > 0}
+              onLabel={changeLabel}
+              onMaterial={changeMaterial}
+              onDimensions={changeDimensions}
+              onDelete={deleteRegion}
+            />
+          )}
+        </aside>
       </div>
 
-      <h3>Shapes ({regions.length})</h3>
-      {regions.length === 0 && <p>No shapes yet.</p>}
-      <ul style={{ paddingLeft: 0, listStyle: "none" }}>
-        {regions.map((r, i) => (
-          <li key={i} style={{ marginBottom: 12 }}>
-            <div>
-              <select value={r.label} onChange={(e) => changeLabel(i, e.target.value)}>
-                {LABELS.map((l) => (
-                  <option key={l} value={l}>{l}</option>
-                ))}
-              </select>{" "}
-              <button onClick={() => setSelected(selected === i ? null : i)}>
-                {selected === i ? "Done editing" : "Edit"}
-              </button>{" "}
-              <button onClick={() => deleteRegion(i)}>Delete</button>
-            </div>
-
-            <div style={{ marginLeft: 8, marginTop: 4 }}>
-              {r.label === "Window" ? (
-                <span style={{ color: "#666" }}>Windows are not painted or clad.</span>
-              ) : (
-                <>
-                  Material:{" "}
-                  <select
-                    value={r.material_id || ""}
-                    onChange={(e) => changeMaterial(i, e.target.value)}
-                  >
-                    <option value="">None</option>
-                    {materialsFor(r.label).map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
-                  </select>
-                  {r.rate_snapshot && (
-                    <span style={{ marginLeft: 8 }}>
-                      ₹{r.rate_snapshot.rate} per {r.rate_snapshot.unit}
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      {status && <p>{status}</p>}
+      {status && <p className="status">{status}</p>}
     </div>
   );
 }

@@ -13,6 +13,15 @@ def prepare_regions(regions) -> list:
         if len(r.points) < 6 or len(r.points) % 2 != 0:
             raise HTTPException(400, "A region needs at least 3 points (x, y pairs).")
 
+
+        if r.dimensions:
+            if r.label == "Window":
+                raise HTTPException(400, "Windows do not take a typed size.")
+            for key, value in r.dimensions.items():
+                if value <= 0:
+                    raise HTTPException(400, f"{key} must be greater than zero.")
+                
+                
         item = r.model_dump()
 
         if r.material_id:
