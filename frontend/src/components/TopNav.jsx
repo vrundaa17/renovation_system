@@ -6,7 +6,6 @@ function TopNav({ view, onNavigate, user, onSignOut }) {
     <header className="topnav">
       <div className="topnav-inner">
         <button className="brand" onClick={() => onNavigate("dashboard")}>
-          <span className="brand-mark">⌂</span>
           Exterior Renovation
         </button>
 

@@ -41,7 +41,6 @@ function SignIn({ onSignedIn }) {
   return (
     <div className="signin-wrap">
       <form className="signin-card" onSubmit={submit}>
-        <div className="brand-mark signin-mark">⌂</div>
         <h2>{mode === "login" ? "Sign in" : "Create your account"}</h2>
         <p className="muted-small">
           {mode === "login"
