@@ -16,8 +16,10 @@ generation, authentication, and deployment are deferred to advanced enhancements
 | Environment setup, frontend_backend connection | Y    |
 | Image upload and validation                    | Y    |
 | Editable region selection                      | Y    |
-| Material catalogue and region material mapping |      |
-| Mask-based redesign preview                    |      |
-| Area, quantity and cost estimation             |      |
-| Save reopen projects and PDF report            |      |
-| UI polish                                      |      |
+| Material catalogue and region material mapping | Y    |
+| Mask-based redesign preview                    | Y    |
+| Area, quantity and cost estimation             | Y    |
+| Save reopen projects and PDF report            | Y    |
+| UI polish                                      | Y    |
+| Multiple design versions                       | Y    |
+| SQLite storage, sign-in, private projects      | Y    |
